@@ -2985,3 +2985,94 @@ textarea:focus {
 .meetup-schedule li + li {
   margin-top: 8px;
 }
+
+/* Holiday notice modal (meetup page) — brand teal/purple with holiday red + gold */
+.holiday-notice {
+  --holiday-red: #B3262E;
+  --holiday-gold: #D9A93A;
+  position: relative;
+  width: min(92vw, 480px);
+  padding: 2.25rem 1.75rem 1.75rem;
+  border: 3px solid var(--holiday-gold);
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 12% 18%, rgba(255,255,255,.9) 0 2px, transparent 3px),
+    radial-gradient(circle at 82% 10%, rgba(255,255,255,.8) 0 2px, transparent 3px),
+    radial-gradient(circle at 90% 70%, rgba(var(--sky-rgb), .25) 0 3px, transparent 4px),
+    linear-gradient(180deg, #ffffff 0%, var(--mist) 100%);
+  color: var(--ink);
+  box-shadow: 0 30px 80px rgba(var(--royal-rgb), .35);
+  text-align: center;
+  font-family: inherit;
+  overflow: hidden;
+}
+.holiday-notice::backdrop {
+  background: linear-gradient(135deg, rgba(var(--royal-rgb), .65), rgba(11, 60, 40, .55));
+  backdrop-filter: blur(2px);
+}
+.holiday-notice-ribbon {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 10px;
+  background: repeating-linear-gradient(135deg,
+    var(--holiday-red) 0 14px, #ffffff 14px 22px, var(--brand-blue) 22px 36px, #ffffff 36px 44px);
+}
+.holiday-notice-snow {
+  display: block;
+  font-size: 1.4rem;
+  letter-spacing: .6rem;
+  color: var(--brand-sky);
+  margin-bottom: .35rem;
+}
+.holiday-notice-eyebrow {
+  margin: 0 0 .35rem;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--holiday-red);
+}
+.holiday-notice h2 {
+  margin: 0 0 .9rem;
+  font-size: clamp(1.35rem, 4vw, 1.7rem);
+  line-height: 1.2;
+  color: var(--brand-royal);
+}
+.holiday-notice p { margin: 0 0 .8rem; line-height: 1.55; color: var(--brand-plum); }
+.holiday-notice strong { color: var(--holiday-red); }
+.holiday-notice-wish {
+  font-style: italic;
+  color: var(--brand-blue) !important;
+  border-top: 1px dashed var(--holiday-gold);
+  padding-top: .8rem;
+}
+.holiday-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  justify-content: center;
+  margin-top: 1rem;
+}
+.holiday-notice-close {
+  background: var(--holiday-red);
+  color: #fff;
+  border-color: var(--holiday-red);
+}
+.holiday-notice-close:hover,
+.holiday-notice-close:focus-visible { background: #8f1d24; border-color: #8f1d24; color: #fff; }
+.holiday-notice-x {
+  position: absolute;
+  top: 16px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--brand-plum);
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.holiday-notice-x:hover,
+.holiday-notice-x:focus-visible { background: rgba(var(--plum-rgb), .1); }
