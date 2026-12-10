@@ -23,15 +23,13 @@ function badRequest(message) {
 const FORM_TYPES = {
   intake: {
     label: "Website intake",
-    list: process.env.ATTIO_INTAKE_LIST || "intake_pipeline",
-    listName: "the Intake Pipeline list",
+    source: "website_intake",
     subject: "New inquiry",
     task: "website intake",
   },
   meetup: {
     label: "Meetup registration",
-    list: process.env.ATTIO_MEETUP_LIST || "meetup_registrations",
-    listName: "the Meetup Registrations list",
+    source: "meetup_registration",
     subject: "New meetup registration",
     task: "welcome to the meetup group",
   },
@@ -43,15 +41,6 @@ function splitName(name) {
     return { firstName: parts[0] || "", lastName: "" };
   }
   return { firstName: parts.slice(0, -1).join(" "), lastName: parts.at(-1) };
-}
-
-// Attio expects international format. US numbers typed as 10 digits get +1.
-function toE164(phone) {
-  const digits = phone.replace(/\D/g, "");
-  if (phone.trim().startsWith("+")) return `+${digits}`;
-  if (digits.length === 10) return `+1${digits}`;
-  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
-  return null;
 }
 
 function intakeNoteBody(payload) {
@@ -98,17 +87,21 @@ function intakeNoteBody(payload) {
   ].join("\n");
 }
 
-const ATTIO_API = "https://api.attio.com/v2";
+const HUBSPOT_API = "https://api.hubapi.com";
 
-async function attioRequest(path, { method = "GET", body } = {}) {
-  const token = process.env.ATTIO_API_KEY;
+// HubSpot association type IDs (HubSpot-defined): note -> contact, task -> contact.
+const NOTE_TO_CONTACT = 202;
+const TASK_TO_CONTACT = 204;
+
+async function hubspotRequest(path, { method = "GET", body } = {}) {
+  const token = process.env.HUBSPOT_PRIVATE_APP_TOKEN;
   if (!token) {
-    const error = new Error("Missing ATTIO_API_KEY");
+    const error = new Error("Missing HUBSPOT_PRIVATE_APP_TOKEN");
     error.statusCode = 500;
     throw error;
   }
 
-  const result = await fetch(`${ATTIO_API}${path}`, {
+  const result = await fetch(`${HUBSPOT_API}${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -119,7 +112,7 @@ async function attioRequest(path, { method = "GET", body } = {}) {
   const data = await result.json().catch(() => ({}));
 
   if (!result.ok) {
-    const error = new Error(data.message || `Attio request failed (${result.status})`);
+    const error = new Error(data.message || `HubSpot request failed (${result.status})`);
     error.statusCode = result.status;
     error.details = data;
     throw error;
@@ -128,35 +121,36 @@ async function attioRequest(path, { method = "GET", body } = {}) {
   return data;
 }
 
-// Create or update the person, matched by email so repeat visitors don't
-// become duplicates. If Attio rejects the phone number, save the person
-// without it; the number is still in the intake note.
-async function upsertPerson({ name, email, phone, firstName: givenFirst, lastName: givenLast }) {
+// Create or update the contact, matched by email so repeat visitors don't
+// become duplicates. Returns the HubSpot contact ID.
+async function upsertContact({ name, email, phone, firstName: givenFirst, lastName: givenLast }) {
   const split = splitName(name);
   const firstName = givenFirst || split.firstName;
   const lastName = givenFirst ? givenLast : split.lastName;
-  const values = {
-    email_addresses: [{ email_address: email }],
-    name: [{ first_name: firstName, last_name: lastName, full_name: name }],
-  };
-  const e164 = toE164(phone);
-  const path = "/objects/people/records?matching_attribute=email_addresses";
+  const properties = { email, firstname: firstName, lastname: lastName };
+  if (phone) properties.mobilephone = phone;
 
-  if (e164) {
-    try {
-      const withPhone = await attioRequest(path, {
-        method: "PUT",
-        body: { data: { values: { ...values, phone_numbers: [{ original_phone_number: e164 }] } } },
-      });
-      return withPhone.data;
-    } catch (error) {
-      if (error.statusCode !== 400) throw error;
-      console.error("[contact] Attio rejected phone number; saving without it", JSON.stringify(error.details));
-    }
+  const data = await hubspotRequest("/crm/v3/objects/contacts/batch/upsert", {
+    method: "POST",
+    body: { inputs: [{ id: email, idProperty: "email", properties }] },
+  });
+  const contactId = data.results && data.results[0] && data.results[0].id;
+  if (!contactId) {
+    const error = new Error("HubSpot upsert returned no contact ID");
+    error.details = data;
+    throw error;
   }
+  return contactId;
+}
 
-  const withoutPhone = await attioRequest(path, { method: "PUT", body: { data: { values } } });
-  return withoutPhone.data;
+// Note bodies are HTML in HubSpot; escape visitor input and keep line breaks.
+function toNoteHtml(text) {
+  const escaped = String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+  return escaped.split("\n").join("<br>");
 }
 
 // Non-essential steps: if one fails, the person and note are already saved,
@@ -169,63 +163,60 @@ async function bestEffort(label, task) {
   }
 }
 
-async function saveToAttio(intake) {
+async function saveToHubSpot(intake) {
   const { name, preferredChannel, submittedAt } = intake;
   const form = FORM_TYPES[intake.formType];
-  const person = await upsertPerson(intake);
-  const personId = person.id.record_id;
+  const contactId = await upsertContact(intake);
 
-  await attioRequest("/notes", {
+  await hubspotRequest("/crm/v3/objects/notes", {
     method: "POST",
     body: {
-      data: {
-        parent_object: "people",
-        parent_record_id: personId,
-        title: `${form.label} – ${submittedAt.slice(0, 10)}`,
-        format: "plaintext",
-        content: intakeNoteBody(intake),
+      properties: {
+        hs_timestamp: submittedAt,
+        hs_note_body: `<strong>${form.label} – ${submittedAt.slice(0, 10)}</strong><br><br>${toNoteHtml(intakeNoteBody(intake))}`,
       },
+      associations: [
+        { to: { id: contactId }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: NOTE_TO_CONTACT }] },
+      ],
     },
   });
 
-  // Record consent on the person so Dani can filter who to email or text.
+  // Record consent and which form they used so Dani can filter on them.
   // Only a "yes" is written, so a later form left unchecked never erases an
-  // earlier opt-in. Needs checkbox attributes email_opt_in and sms_opt_in on
-  // People in Attio; if they are missing, the note above still has the answers.
-  const consent = {};
-  if (intake.emailOptIn) consent.email_opt_in = true;
-  if (intake.smsOptIn) consent.sms_opt_in = true;
-  if (Object.keys(consent).length) {
-    await bestEffort("Saving communication opt-ins", () =>
-      attioRequest(`/objects/people/records/${personId}`, {
-        method: "PATCH",
-        body: { data: { values: consent } },
-      }),
-    );
-  }
+  // earlier opt-in, and form_source keeps every form the person has used.
+  // Needs contact properties email_opt_in, text_opt_in (single checkbox) and
+  // form_source (multiple checkboxes); if they are missing, the note above
+  // still has the answers.
+  await bestEffort("Saving opt-ins and form source", async () => {
+    const current = await hubspotRequest(`/crm/v3/objects/contacts/${contactId}?properties=form_source`);
+    const sources = new Set(String((current.properties && current.properties.form_source) || "").split(";").filter(Boolean));
+    sources.add(form.source);
+    const properties = { form_source: [...sources].join(";") };
+    if (intake.emailOptIn) properties.email_opt_in = "true";
+    if (intake.smsOptIn) properties.text_opt_in = "true";
+    await hubspotRequest(`/crm/v3/objects/contacts/${contactId}`, { method: "PATCH", body: { properties } });
+  });
 
-  await bestEffort(`Adding to ${form.list}`, () =>
-    attioRequest(`/lists/${form.list}/entries`, {
-      method: "PUT",
-      body: { data: { parent_record_id: personId, parent_object: "people", entry_values: {} } },
-    }),
-  );
-
-  await bestEffort("Creating follow-up task", () =>
-    attioRequest("/tasks", {
+  await bestEffort("Creating follow-up task", () => {
+    const properties = {
+      hs_timestamp: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      hs_task_subject: `Follow up with ${name} (${preferredChannel}) – ${form.task}`,
+      hs_task_body: `${form.label} submitted on cancercoachusa.com. See the note on this contact for their answers.`,
+      hs_task_status: "NOT_STARTED",
+      hs_task_priority: "MEDIUM",
+      hs_task_type: "TODO",
+    };
+    if (process.env.HUBSPOT_TASK_OWNER_ID) properties.hubspot_owner_id = process.env.HUBSPOT_TASK_OWNER_ID;
+    return hubspotRequest("/crm/v3/objects/tasks", {
       method: "POST",
       body: {
-        data: {
-          content: `Follow up with ${name} (${preferredChannel}) – ${form.task}`,
-          format: "plaintext",
-          deadline_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-          is_completed: false,
-          linked_records: [{ target_object: "people", target_record_id: personId }],
-          assignees: [],
-        },
+        properties,
+        associations: [
+          { to: { id: contactId }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: TASK_TO_CONTACT }] },
+        ],
       },
-    }),
-  );
+    });
+  });
 }
 
 // Strip line breaks so visitor input can't add email headers.
@@ -247,8 +238,8 @@ async function sendInquiryAlert(intake, { savedToCrm }) {
   const name = oneLine(intake.name);
   const form = FORM_TYPES[intake.formType];
   const crmLine = savedToCrm
-    ? `Saved in Attio: the person, a note with these answers, ${form.listName}, and a follow-up task due tomorrow.`
-    : "NOT saved in Attio (it was unavailable). Add this person to Attio by hand.";
+    ? "Saved in HubSpot: the contact, a note with these answers, their opt-ins and form, and a follow-up task due tomorrow."
+    : "NOT saved in HubSpot (it was unavailable). Add this person to HubSpot by hand.";
 
   try {
     const nodemailer = require("nodemailer");
@@ -360,20 +351,20 @@ module.exports = async function handler(request, response) {
       submittedAt,
     };
 
-    // Save to Attio and email the alert independently: if either one fails,
+    // Save to HubSpot and email the alert independently: if either one fails,
     // the other still captures the inquiry, so nobody is lost.
     let savedToCrm = false;
     try {
-      await saveToAttio(intake);
+      await saveToHubSpot(intake);
       savedToCrm = true;
     } catch (error) {
-      console.error("[contact] Saving to Attio failed", error.message, error.details ? JSON.stringify(error.details) : "");
+      console.error("[contact] Saving to HubSpot failed", error.message, error.details ? JSON.stringify(error.details) : "");
     }
 
     const alerted = await sendInquiryAlert(intake, { savedToCrm });
 
     if (!savedToCrm && !alerted) {
-      const error = new Error("Neither Attio nor the email alert accepted the inquiry");
+      const error = new Error("Neither HubSpot nor the email alert accepted the inquiry");
       error.statusCode = 502;
       throw error;
     }
