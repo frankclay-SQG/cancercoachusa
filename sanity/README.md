@@ -20,7 +20,8 @@ Optional Vercel environment variables:
 - `HUBSPOT_PRIVATE_APP_TOKEN` for contact form submission (a HubSpot service
   key or private app token for Dani's HubSpot, Hub ID 248311576, with
   read-write access to contacts and contact properties).
-- `HUBSPOT_TASK_OWNER_ID` (optional) to assign follow-up tasks to a HubSpot user.
+- `HUBSPOT_TASK_OWNER_ID` (optional) to assign follow-up tasks to a different
+  HubSpot user; defaults to Danielle Clay (owner 88599841).
 
 Email alert for each intake (sent through a Google Workspace account):
 

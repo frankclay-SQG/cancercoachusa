@@ -206,7 +206,8 @@ async function saveToHubSpot(intake) {
       hs_task_priority: "MEDIUM",
       hs_task_type: "TODO",
     };
-    if (process.env.HUBSPOT_TASK_OWNER_ID) properties.hubspot_owner_id = process.env.HUBSPOT_TASK_OWNER_ID;
+    // Assign to Dani (Danielle Clay, HubSpot owner 88599841) unless overridden.
+    properties.hubspot_owner_id = process.env.HUBSPOT_TASK_OWNER_ID || "88599841";
     return hubspotRequest("/crm/v3/objects/tasks", {
       method: "POST",
       body: {
