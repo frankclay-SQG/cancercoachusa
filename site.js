@@ -108,3 +108,68 @@ function renderCookieBanner(options = {}) {
 document.addEventListener("DOMContentLoaded", () => {
   renderCookieBanner();
 });
+
+// CCU-60 START: out-of-office notice for Dr. Dani.
+// Stops showing by itself at midnight Eastern on Jan 4, 2027. Delete this block (START to END) on or after that date.
+(() => {
+  const RETURNS_DEC_28 = Date.parse("2026-12-28T00:00:00-05:00");
+  const EXPIRES = Date.parse("2027-01-04T00:00:00-05:00");
+  const now = Date.now();
+  if (now >= EXPIRES) return;
+
+  const beforeDec28 = now < RETURNS_DEC_28;
+  // Each message is remembered separately, so closing the first doesn't hide the New Year's one.
+  const storageKey = beforeDec28 ? "ccusa-ooo-dec-2026" : "ccusa-ooo-new-year-2027";
+  const title = beforeDec28 ? "Dr. Dani is out of the office" : "Dr. Dani's New Year's schedule";
+  const message = beforeDec28
+    ? `<p>Dr. Dani is out of the office until <strong>Monday, December 28, 2026</strong>.</p>
+       <p>She will also be out for New Year's weekend, starting Friday, January 1, and returns
+       <strong>Monday, January 4, 2027</strong>.</p>`
+    : `<p>Dr. Dani will be out of the office for New Year's weekend, starting Friday, January 1, and returns
+       <strong>Monday, January 4, 2027</strong>.</p>`;
+
+  function showNotice() {
+    try {
+      if (localStorage.getItem(storageKey) === "dismissed") return;
+    } catch { /* storage unavailable; show anyway */ }
+
+    const notice = document.createElement("dialog");
+    if (typeof notice.showModal !== "function") return;
+    notice.className = "holiday-notice";
+    notice.id = "out-of-office-notice";
+    notice.setAttribute("aria-labelledby", "out-of-office-title");
+    notice.innerHTML = `
+      <div class="holiday-notice-ribbon" aria-hidden="true"></div>
+      <p class="holiday-notice-eyebrow">Holiday hours</p>
+      <h2 id="out-of-office-title">${title}</h2>
+      ${message}
+      <div class="holiday-notice-actions">
+        <button type="button" class="button holiday-notice-close" data-ooo-close>Got it</button>
+      </div>
+      <button type="button" class="holiday-notice-x" aria-label="Close out-of-office notice" data-ooo-close>&times;</button>
+    `;
+    notice.addEventListener("click", (event) => {
+      if (event.target === notice) {
+        const r = notice.getBoundingClientRect();
+        const inside = event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
+        if (!inside) notice.close();
+      } else if (event.target.closest("[data-ooo-close]")) {
+        notice.close();
+      }
+    });
+    notice.addEventListener("close", () => {
+      try { localStorage.setItem(storageKey, "dismissed"); } catch { /* may show again next visit */ }
+      notice.remove();
+    });
+    document.body.append(notice);
+    notice.showModal();
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    // Meetup and Meetings pages have their own holiday notice; wait for it to close first.
+    const open = document.querySelector("dialog[open]");
+    if (open) open.addEventListener("close", showNotice, { once: true });
+    else showNotice();
+  });
+})();
+// CCU-60 END
