@@ -43,6 +43,12 @@ function splitName(name) {
   return { firstName: parts.slice(0, -1).join(" "), lastName: parts.at(-1) };
 }
 
+// Choosing email as a contact method (or opting in to updates) is permission to
+// reply by email. It is not a newsletter opt-in, which only the checkbox sets.
+function canContactByEmail({ preferredChannel, emailOptIn }) {
+  return emailOptIn || /email/i.test(preferredChannel || "");
+}
+
 function intakeNoteBody(payload) {
   if (payload.formType === "meetup") {
     return [
@@ -55,7 +61,8 @@ function intakeNoteBody(payload) {
       `I am: ${payload.role || "Not provided"}`,
       `How they'd like to join: ${payload.attendance || "Not provided"}`,
       `Preferred contact method: ${payload.preferredChannel || "Not provided"}`,
-      `Email updates opt-in: ${payload.emailOptIn ? "Yes" : "No"}`,
+      `OK to contact by email: ${canContactByEmail(payload) ? "Yes" : "No"}`,
+      `Email updates (newsletter) opt-in: ${payload.emailOptIn ? "Yes" : "No"}`,
       `Text message opt-in: ${payload.smsOptIn ? "Yes" : "No"}`,
       `Source page: ${payload.pageUrl || "Not provided"}`,
       "",
@@ -75,7 +82,8 @@ function intakeNoteBody(payload) {
     `I am: ${payload.role || "Not provided"}`,
     `Primary interest: ${payload.pillar || "Not provided"}`,
     `Preferred contact method: ${payload.preferredChannel || "Not provided"}`,
-    `Email updates opt-in: ${payload.emailOptIn ? "Yes" : "No"}`,
+    `OK to contact by email: ${canContactByEmail(payload) ? "Yes" : "No"}`,
+    `Email updates (newsletter) opt-in: ${payload.emailOptIn ? "Yes" : "No"}`,
     `Text message opt-in: ${payload.smsOptIn ? "Yes" : "No"}`,
     `Source page: ${payload.pageUrl || "Not provided"}`,
     "",
