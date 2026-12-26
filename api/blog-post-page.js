@@ -1,5 +1,6 @@
 // Serves each blog post as its own page at /blog/<slug> (see the rewrite in
-// vercel.json).
+// vercel.json), and the blog index at /blog.html (?index=1, see middleware.js)
+// with the list of posts already in the HTML.
 //
 // blog.html is used as the page template. This route fills in the post's
 // title, description, canonical link, share tags, structured data, the full
@@ -159,6 +160,33 @@ function buildPage(post, posts) {
   return html;
 }
 
+// The blog index keeps blog.html as is, with real links to every post filled in.
+function buildIndex(posts) {
+  if (!posts.length) return template();
+  return replaceOnce(
+    template(),
+    /<div id="blog-list" class="blog-list">[\s\S]*?<\/div>/,
+    `<div id="blog-list" class="blog-list">${renderList(posts, "")}\n          </div>`,
+    "post list"
+  );
+}
+
+async function sendIndex(response) {
+  try {
+    const posts = await sanityQuery(
+      `*[_type == "post" && defined(slug.current) && publishedAt <= now()] | order(publishedAt desc){
+        title, "slug": slug.current, publishedAt, category
+      }`
+    );
+    const listed = (posts || []).filter((item) => SLUG_PATTERN.test(item.slug || ""));
+    sendHtml(response, 200, buildIndex(listed), "public, max-age=0, s-maxage=300, stale-while-revalidate=86400");
+  } catch (error) {
+    console.error("[blog-index]", error.message);
+    // The page still works without the list: blog.js loads it in the browser.
+    sendHtml(response, 200, template(), "no-store");
+  }
+}
+
 function sendHtml(response, statusCode, html, cacheControl) {
   response.statusCode = statusCode;
   response.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -175,6 +203,11 @@ module.exports = async function handler(request, response) {
     response.statusCode = 405;
     response.setHeader("Allow", "GET, HEAD");
     response.end();
+    return;
+  }
+
+  if (request.query?.index) {
+    await sendIndex(response);
     return;
   }
 

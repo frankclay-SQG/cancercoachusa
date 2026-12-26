@@ -183,6 +183,7 @@ a {
   top: 50%;
   right: clamp(-120px, -4vw, 28px);
   width: min(54vw, 660px);
+  height: auto;
   min-width: 360px;
   aspect-ratio: 1;
   object-fit: contain;

@@ -213,6 +213,9 @@ fetch("/api/blog-posts")
   .catch((error) => {
     // On a server-rendered post page the article and list are already there.
     if (ssrSlug) return;
-    blogList.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
-    blogPost.innerHTML = "<p>Confirm the Sanity environment variables are set on the Vercel project.</p>";
+    console.error(error);
+    if (!blogList.querySelector(".blog-list-item")) {
+      blogList.innerHTML = "<p>Posts could not be loaded. Please try again in a few minutes.</p>";
+    }
+    blogPost.innerHTML = "<p>Choose a post to read.</p>";
   });
