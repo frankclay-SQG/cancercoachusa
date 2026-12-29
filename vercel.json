@@ -16,6 +16,16 @@
   },
   "redirects": [
     {
+      "source": "/blog",
+      "destination": "/blog.html",
+      "permanent": false
+    },
+    {
+      "source": "/blog/",
+      "destination": "/blog.html",
+      "permanent": false
+    },
+    {
       "source": "/meetup",
       "destination": "/meetup.html#register",
       "permanent": false
