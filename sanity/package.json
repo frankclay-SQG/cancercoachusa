@@ -8,6 +8,7 @@
     "deploy": "sanity deploy"
   },
   "dependencies": {
+    "@sanity/icons": "^5.4.1",
     "react": "^19.2.2",
     "react-dom": "^19.2.2",
     "sanity": "^6.23.0",

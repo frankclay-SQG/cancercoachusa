@@ -1,3 +1,5 @@
+import { easternLabel } from "../actions/easternTime";
+
 export default {
   name: "post",
   title: "Blog Post",
@@ -99,11 +101,21 @@ export default {
       ],
     },
   ],
+  orderings: [
+    { name: "dateAsc", title: "Date, soonest first", by: [{ field: "publishedAt", direction: "asc" }] },
+    { name: "dateDesc", title: "Date, newest first", by: [{ field: "publishedAt", direction: "desc" }] },
+  ],
   preview: {
     select: {
       title: "title",
-      subtitle: "category",
+      category: "category",
+      publishedAt: "publishedAt",
       media: "mainImage",
     },
+    prepare: ({ title, category, publishedAt, media }) => ({
+      title,
+      media,
+      subtitle: [publishedAt ? easternLabel(publishedAt) : "No date yet", category].filter(Boolean).join(" | "),
+    }),
   },
 };

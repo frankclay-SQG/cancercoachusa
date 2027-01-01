@@ -1,6 +1,8 @@
 import { defineConfig } from "sanity";
 import { structureTool } from "sanity/structure";
+import { structure } from "./structure";
 import { schemaTypes } from "./schemaTypes";
+import { ReschedulePostAction, SchedulePostAction, withPostPublish } from "./actions/postActions";
 
 // Hosted at https://cancercoachusa.sanity.studio/ (the website footer's "Admin" link).
 // Sign-in is limited to Google. Access is still controlled by project membership:
@@ -10,8 +12,20 @@ export default defineConfig({
   title: "Cancer Coach USA",
   projectId: "s3bcwpk0",
   dataset: "production",
-  plugins: [structureTool()],
+  plugins: [structureTool({ structure })],
   schema: { types: schemaTypes },
+  document: {
+    // Blog posts: "Approve & schedule" is the main button. See actions/postActions.jsx.
+    actions: (prev, context) =>
+      context.schemaType === "post"
+        ? [
+            SchedulePostAction,
+            ...prev.flatMap((action) =>
+              action.action === "publish" ? [withPostPublish(action), ReschedulePostAction] : [action]
+            ),
+          ]
+        : prev,
+  },
   auth: {
     redirectOnSingle: false,
     providers: [
