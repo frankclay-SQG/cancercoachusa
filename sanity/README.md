@@ -47,7 +47,10 @@ https://cancercoachusa.sanity.studio/. Each editor signs in with their own
 Google account; there is no shared password. Add or remove editors in the
 Sanity project's member settings. The site footer's "Admin" link opens it.
 
-To schedule a post, set "Published at" to a future date and time. The public
+To schedule a post, click "Approve & schedule" and pick the date. The button
+then reads "Scheduled: Fri, Jul 2, 9:00 AM ET"; click it again to change the
+date. "Publish now" is in the menu beside it (`actions/postActions.jsx`).
+The date is saved in the "Published at" field. The public
 blog API only returns posts where `publishedAt <= now()`, so scheduled posts
 stay hidden until that time.
 
